@@ -8,6 +8,7 @@ Panels:
         - /RobotModel1
         - /RobotModel2/Description Topic1
         - /Pose2
+        - /TeleopModeDisplay1
       Splitter Ratio: 0.5
     Tree Height: 427
   - Class: rviz_common/Selection
@@ -641,6 +642,11 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /left_current_target
+      Value: true
+    - Class: arms_rviz_control_plugin/TeleopModeDisplay
+      Enabled: true
+      Name: TeleopModeDisplay
+      Scale: 1
       Value: true
   Enabled: true
   Global Options:
