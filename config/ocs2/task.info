@@ -423,18 +423,22 @@ headMidpointGaze
 {
     activate                    true
     cameraFrame                 "head_camera"
-    fx                          611.864502
-    fy                          611.478271
-    cx                          638.961182
-    cy                          363.642456
+    ; Orbbec Gemini 435Le depth 流：1280x800，HFOV 90°、VFOV 65°（±3°）
+    ;   fx = 640/tan(45°) = 640.000，fy = 400/tan(32.5°) = 627.874
+    ;   cx = (1280-1)/2 = 639.5，cy = (800-1)/2 = 399.5
+    ; RGB 流是 94°x68°（fx≈596.81 / fy≈593.02），如需用彩色图改这四行即可。
+    fx                          640.000000
+    fy                          627.874000
+    cx                          639.500000
+    cy                          399.500000
     width                       1280
-    height                      720
+    height                      800
     horizontalDeadbandDeg       10.0    ; 水平免惩罚半角（度），仅惩罚超出部分
     verticalDeadbandDeg         10.0    ; 垂直免惩罚半角（度），仅惩罚超出部分
     muAlignmentHorizontal       1.0     ; 左右对齐权重
     muAlignmentVertical         1.0     ; 上下对齐权重，0 表示关闭
     muFront                     1.0
-    minDepth                    0.3
+    minDepth                    0.31    ; 435Le 最近深度 0.31 m
 }
 
 ; HOME 关节参考：打开后把未排除关节软拉向 controller HOME。

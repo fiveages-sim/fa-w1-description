@@ -303,12 +303,14 @@
         </joint>
 
         <!-- 头部相机（HEAD_GAZE 用）：位姿由 meshes/body/head2.glb 中 material="camera"
-             的网格算出（GLB 导入时绕 X +90°），镜头窗口中心 xyz=(0.096, 0, 0.102)，
-             朝向 head_link2 的 +X；光学系 z 前 / x 右 / y 下 → rpy=(-PI/2, 0, -PI/2)。
+             的网格算出（GLB 导入时绕 X +90°）。
+             镜头窗口中心 xyz=(0.096, 0, 0.102)；对窗口顶点做主成分拟合，法向相对 +X
+             下倾 14.55°（0.2538 rad），即镜头朝前下方。
+             光学系 z 前 / x 右 / y 下：先 -PI/2 让 z 指向 +X，再减 0.2538 下倾。
              内参仍是占位值，实机请替换 headMidpointGaze 的 fx/fy/cx/cy。 -->
         <link name="head_camera"/>
         <joint name="head_camera_joint" type="fixed">
-            <origin xyz="0.09595 0 0.1018" rpy="${-PI/2} 0 ${-PI/2}"/>
+            <origin xyz="0.09595 0 0.1018" rpy="${-PI/2-0.2538} 0 ${-PI/2}"/>
             <parent link="head_link2"/>
             <child link="head_camera"/>
         </joint>

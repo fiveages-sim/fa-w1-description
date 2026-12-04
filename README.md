@@ -1,87 +1,152 @@
 # FiveAges W1 Description
 
-轮式人形 W1 的 URDF / ros2_control 描述包。模型在 **`xacro/`**。底盘与躯干在本包；双臂复用 [`ar5_ccs_description`](../../../../manipulator/Rokae/ar5_ccs_description/README.md) / [`ar5_srs_description`](../../../../manipulator/Rokae/ar5_srs_description/README.md)，末端走 CCS 包的 `eef_type_resolver.xacro` / `eefs.xacro`。
+This package contains the description files for **FiveAges W1**: a differential-wheeled humanoid
+built from a four-joint torso (3 pitch + 1 yaw), a 2-DoF head with a front camera, and dual
+Rokae **AR5** arms. The chassis and torso live in this package; arms come from
+[`ar5_ccs_description`](../../../../manipulator/Rokae/ar5_ccs_description/README.md) /
+[`ar5_srs_description`](../../../../manipulator/Rokae/ar5_srs_description/README.md), and end
+effectors from the CCS `eef_type_resolver.xacro` / `eefs.xacro`.
 
-```bash
-cd ~/ros2_ws && colcon build --packages-up-to fiveages_w1_description --symlink-install
-source install/setup.bash
-```
+<details>
+<summary>Topology, EEF &amp; WBC</summary>
+
+- **Topology**: wheeled humanoid — chassis + 4-DoF torso + head + dual arms.
+  `topology:=full` (default) is the whole robot; `topology:=dual` builds an arms-only tree
+  rooted at `arm_base` for split-body planning.
+- **Platform slots**: `chassis:=w1`（内置差速底盘，默认）/ `linkhou_q1`（Linkhou Q1 差速）；
+  `arms:=ar5_srs`（默认）/ `ar5_ccs`。W1 本身没有 `variant:=` 槽。
+- **EEF**: keys are the AR5 CCS set (`rg75`, `rg75_heavy`, `leapmotor`, `ag2f90_c`,
+  `ag2f120s`, `linkerhand_o7`, `erg32`, …). Default is **no EEF** (`type` empty, arms end at
+  `left_tcp` / `right_tcp`); use `left_type:=… right_type:=…` for asymmetric wrists.
+- **WBC**: `config/ocs2/task.info`（`manipulatorModelType 1`，差速虚拟底盘 v/ω + 20 关节；
+  Pinocchio 顺序 `body_joint1~4 | left×7 | right×7 | head_joint1~2`，`headInputStart = 20`）。
+  `baseFrame "base_footprint"`、`bodyFrame "body_link4"`、`headFrame "head_link2"`，
+  `eeFrame left_eef` / `eeFrame1 right_eef`。
+- **默认模式**：`bodyMode HM_DUAL_BODY_FREE` + `headMode HEAD_GAZE`。腰部 4 关节在默认模式下
+  全部可动（3 pitch + yaw）；需要锁腰时切 `HM_DUAL_CUSTOM_LOCK`，需要腰头耦合时切
+  `HEAD_FORWARD`，跟随 head 目标用 `HEAD_TRACKING`，锁头用 `HEAD_DISABLE`。
+- **头部相机**：Orbbec **Gemini 435Le**。`head_camera` 帧由 `meshes/body/head2.glb` 中
+  `material="camera"` 的网格算出 —— 窗口中心 `head_link2` 下 `xyz=(0.09595, 0, 0.1018)`，
+  对窗口顶点拟合出的法向相对 +X **下倾 14.55°**，故 `rpy=(-π/2-0.2538, 0, -π/2)`。
+  内参用 depth 流：`1280×800`、`HFOV 90° / VFOV 65°` → `fx=640.0, fy=627.874,
+  cx=639.5, cy=399.5`（RGB 流是 94°×68°，`fx≈596.81 / fy≈593.02`）。
+  Isaac 侧 `payloads/Sensor/sensors.usda`（`Sensor=sensors`）把相机 prim 直接命名为
+  **`head_camera`**（与 URDF 帧同名，ROS 发布的 `frame_id` 就是它）：
+  `focalLength=10 mm`、`horizontalAperture=20 mm`、`verticalAperture=12.7414 mm`
+  （即 90°×65°），深度范围 `0.31–20 m`。
+- **自碰撞**：规划 URDF 里 `body_link1~3` 补了 simple 圆柱碰撞，`selfCollision` 覆盖
+  身段 × 双臂、头 × 双臂、左右臂互碰共 36 对。
+- **底盘**：`w1` 内置差速图（`wheelDistance 0.3692` / `wheelRadius 0.0842`）；Isaac 侧
+  `cmd_vel` → 差速轮、`world→odom` Play 首帧锁存，`odom→base_footprint` 取相对位移。
+- **分体**：`config/ocs2/dual_arm.info`（14 关节，root `arm_base`）+ `body_joint_controller` +
+  `head_joint_controller`。
+- **频率**：CM 与 OCS2 控制器 500 Hz，`mpc_frequency 100`。
+
+</details>
 
 ![FiveAges W1](.images/fiveages_w1.png)
 
-## 1. 可视化与 Launch
-
-| 场景 | 入口 | 示例 |
-|------|------|------|
-| 全身 RViz | `humanoid.launch.py` | `… robot:=fiveages_w1 collider:=simple` |
-| 换底盘 / 换臂 | 同上 + `chassis:=` / `arms:=` | `chassis:=linkhou_q1`、`arms:=ar5_ccs` |
-| 带末端 | 同上 + `type:=<key>` | `… type:=rg75`（键名见 [ar5_ccs §2](../../../../manipulator/Rokae/ar5_ccs_description/README.md#2-末端执行器)） |
-| 左右不同末端 | `left_type` / `right_type` | `left_type:=rg75 right_type:=ag2f90_c` |
-| 部件 | `component.launch.py` | 默认底盘；`type:=arms` / `upper_body`；`chassis:=linkhou_q1` |
-| 全身 WBC（mock） | `ocs2_arm_controller full_body.launch.py` | 默认 `hardware:=mock_components` |
-| 分体控制（mock） | `split_body.launch.py` | 腰 / 头 / 臂独立控制器 |
-| Isaac / Gazebo | 上述 launch + `hardware:=isaac` / `gz` | 仿真桥接 |
-| 导航 | `robot_common_launch` | 见 [§6](#6-导航) |
+## 1. Build
 
 ```bash
-ros2 launch robot_common_launch humanoid.launch.py robot:=fiveages_w1 collider:=simple
-ros2 launch robot_common_launch humanoid.launch.py robot:=fiveages_w1 chassis:=linkhou_q1 arms:=ar5_ccs type:=rg75
-ros2 launch ocs2_arm_controller full_body.launch.py robot:=fiveages_w1
-ros2 launch ocs2_arm_controller split_body.launch.py robot:=fiveages_w1 arms:=ar5_ccs
+cd ~/ros2_ws
+colcon build --packages-up-to fiveages_w1_description --symlink-install
+source ~/ros2_ws/install/setup.bash
 ```
-  
-## 2. 末端执行器
 
-`type` / `left_type` / `right_type` 与 AR5 CCS **同一套键**（解析：`ar5_ccs_description/xacro/eef_type_resolver.xacro`）。
-
-真机驱动方式、支持矩阵等详见 **[ar5_ccs README §2](../../../../manipulator/Rokae/ar5_ccs_description/README.md#2-末端执行器)**，此处不重复。
-
-W1 常用：`rg75`、`leapmotor`（RG75 + LeapMotor pad）、`ag2f90_c`。
-
-## 3. 平台与模型
-
-| 槽 | Launch | 取值 | 默认 |
-|----|--------|------|------|
-| 底盘 | `chassis:=` | `w1` / `linkhou_q1` | `w1` |
-| 双臂 | `arms:=` | `ar5_ccs`（CCS v1） / `ar5_srs` | `ar5_srs` |
-
-W1 没有独立的 `variant:=` 槽，也不支持 `ar5_ccs_v2`。独立 AR5 包内选 CCS 代际仍用 `variant:=`，见 [ar5_ccs README](../../../../manipulator/Rokae/ar5_ccs_description/README.md)。
-
-| 层级 | xacro | 说明 |
-|------|-------|------|
-| 底盘 | `xacro/chassis/chassis.xacro`、`linkhou_q1.xacro` | 轮关节默认 `fixed`（`chassis_joints_movable:=false`）；不进 ros2_control |
-| 躯干 / 头 | `xacro/body.xacro` | 接臂点 `arm_base` |
-| 双臂 | `ar5_ccs` `arm_ccs.xacro` 或 `ar5_srs` `arm_srs.xacro` | 由 `arms:=` 选择 |
-| 末端 | `ar5_ccs` `eefs.xacro` | 与独立 AR5 一致 |
-
-规划 URDF 默认冻结底盘轮关节与末端主动关节（`chassis_joints_movable:=false`、`eef_fixed_joints` 由 launch 设置）。整机若要转轮，显式 `chassis_joints_movable:=true`。部件预览 `component.launch.py` 默认轮关节可动。
-
-## 4. ros2_control 架构
-
-真机拆为左右臂 + 腰头；仿真合并为一个。底盘轮关节不进 ros2_control。
-
-| 模式 | System | 硬件插件 |
-|------|--------|----------|
-| 真机 | `ar5_left_system` / `ar5_right_system` | `rokae_ros2_control` |
-| 真机 | `eyou_body` | `eyou_ros2_control`（`body_joint1~4`、`head_joint1~2`） |
-| 仿真 | `fiveages_w1_system` | mock / gz / isaac |
-
-手臂侧接口宏来自 `ar5_ccs_description`：`dual_arm_ee_block` / `side_arm_ee_block`。本包 `xacro/ros2_control/robot.xacro` 为薄封装。
-
-控制器配置：`config/ros2_control/common.yaml`（`ros2_controllers.yaml` 为 overlay）。
-
-| 模式 | 控制器 | 任务文件 | 规划 URDF |
-|------|--------|----------|-----------|
-| 全身 WBC（`full_body`） | `ocs2_wbc_controller`（`Ocs2WbcController`） | `config/ocs2/task.info`（差速 `manipulatorModelType=1`；关节顺序 `[腰×4 \| 左臂×7 \| 右臂×7 \| 头×2]`） | `robot.xacro` `topology:=full`；RViz `config/rviz/fullbody.rviz`（Fixed Frame=`world`） |
-| 分体（`split_body`） | `ocs2_arm_controller` + `body_joint_controller` / `head_joint_controller` | `config/ocs2/dual_arm.info` | `robot.xacro` + `topology:=dual`（根 `arm_base`，CCS/SRS 法兰都是 ±0.12）；RViz `splitbody.rviz`（Fixed Frame=`base_footprint`） |
-
-全身 WBC 把腰/头/双臂放进同一个控制器；底盘是虚拟 SE(2)（轮关节不进 ros2_control）。分体时腰/头仍走 `basic_joint_controller`。
-
-## 5. 真机部署
+## 2. Visualize
 
 ```bash
-colcon build --packages-up-to ocs2_wbc_controller ocs2_arm_controller basic_joint_controller fiveages_w1_description eyou_ros2_control rokae_ros2_control --symlink-install
-source install/setup.bash
+source ~/ros2_ws/install/setup.bash
+ros2 launch robot_common_launch humanoid.launch.py robot:=fiveages_w1 collider:=simple
+```
+
+| Argument | Description |
+|----------|-------------|
+| `type:=<ee_key>` | Symmetric EEF，键名见 [ar5_ccs §2](../../../../manipulator/Rokae/ar5_ccs_description/README.md#2-末端执行器)；默认无末端 |
+| `left_type:=… right_type:=…` | Asymmetric EEF；**不要**同时传 `type:=` |
+| `chassis:=w1` / `linkhou_q1` | 内置差速底盘（默认）/ Linkhou Q1 |
+| `arms:=ar5_srs` / `ar5_ccs` | SRS（默认）/ CCS 代际 |
+| `topology:=dual` | Arms-only tree rooted at `arm_base`（分体规划用） |
+| `collider:=simple` / `convex` | 简化碰撞 / 原始网格 |
+| `chassis_joints_movable:=true` | 底盘轮关节可动（默认 `false`，规划时冻结） |
+
+```bash
+ros2 launch robot_common_launch humanoid.launch.py robot:=fiveages_w1 chassis:=linkhou_q1 arms:=ar5_ccs type:=rg75
+```
+
+### Component
+
+```bash
+source ~/ros2_ws/install/setup.bash
+ros2 launch robot_common_launch component.launch.py robot:=fiveages_w1 type:=upper_body
+```
+
+| `type` | Description |
+|--------|-------------|
+| `base` | 底盘 + 躯干（`chassis:=w1`/`linkhou_q1` 决定底盘） |
+| `linkhou_q1` | 单独 Linkhou Q1 底盘 |
+| `upper_body` | 躯干 + 头 + 双臂 |
+| `arms` | 仅双臂（含末端） |
+
+部件预览默认 `chassis_joints_movable:=true`、`isaac:=true`（不显示相机等 sensor mesh）。
+
+## 3. Control
+
+* Split body
+
+```bash
+source ~/ros2_ws/install/setup.bash
+ros2 launch ocs2_arm_controller split_body.launch.py robot:=fiveages_w1
+```
+
+* Full-body WBC
+
+```bash
+source ~/ros2_ws/install/setup.bash
+ros2 launch ocs2_arm_controller full_body.launch.py robot:=fiveages_w1
+```
+
+* Full-body WBC + Isaac
+
+```bash
+source ~/ros2_ws/install/setup.bash
+ros2 launch ocs2_arm_controller full_body.launch.py robot:=fiveages_w1 hardware:=isaac
+```
+
+默认 `hardware:=mock_components`。分体：臂 `ocs2_arm_controller`（`topology:=dual`，根
+`arm_base`）+ 躯干 `body_joint_controller` + 头 `head_joint_controller`；全身：`ocs2_wbc_controller`
+（差速底盘 + 腰 + 双臂 + 头，底盘发 `cmd_vel` 给 Isaac 差速图）。
+
+### 模式切换（全身）
+
+| 关键词 | 作用 |
+|--------|------|
+| `HM_DUAL_BODY_FREE` / `BODY_FREE` | 腰部自由（默认） |
+| `HM_DUAL_BODY_TRACKING` | 腰部跟随 body 目标 |
+| `HM_DUAL_CUSTOM_LOCK` / `BODY_CUSTOM_LOCK` | 按 `customJointLock` 锁关节（默认锁 `body_joint1/2`） |
+| `HM_DUAL_IDLE` / `BODY_LOCK` | 腰部锁定（竖直保持） |
+| `HEAD_GAZE` | 注视双手中点（默认，`headMidpointGaze`） |
+| `HEAD_TRACKING` | 跟随 head 目标 |
+| `HEAD_FORWARD` | 腰头耦合（`headCoupling`） |
+| `HEAD_DISABLE` | 锁头 |
+
+### Home
+
+| Home | 躯干 `body_joint1~4` | 双臂（14 维） | 头 `[yaw, pitch]` |
+|------|----------------------|---------------|------------------|
+| 1 | `[1.0145, -2.2489, -1.2334, 0]` 前倾预备 | AR5 预备位 | `[0, -0.75]` |
+| 2 | `[0.6810, -1.5097, -0.8279, 0]` 下蹲 | 收拢 | `[0, 0]` |
+| 3 | 同 1 | 同 1 | `[0, 0]` |
+| 4 | 同 2 | 同 2 | `[0, 0]` |
+
+## 4. 真机部署
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-up-to ocs2_wbc_controller ocs2_arm_controller basic_joint_controller \
+  fiveages_w1_description eyou_ros2_control rokae_ros2_control --symlink-install
+source ~/ros2_ws/install/setup.bash
 
 ros2 launch ocs2_arm_controller full_body.launch.py robot:=fiveages_w1 hardware:=real
 ros2 launch ocs2_arm_controller split_body.launch.py robot:=fiveages_w1 hardware:=real type:=rg75
@@ -89,6 +154,10 @@ ros2 launch ocs2_arm_controller split_body.launch.py robot:=fiveages_w1 hardware
 # 笔记本连真机
 ros2 launch ocs2_arm_controller full_body.launch.py robot:=fiveages_w1 hardware:=real-laptop
 ```
+
+真机 ros2_control 拆成左右臂（`rokae_ros2_control/RokaeHardware`）与腰头
+（`eyou_ros2_control/EyouHardware`）；仿真走 `mock_components` / `gz` / `isaac`（topic bridge）/
+`isaac_sim`（进程内 `IsaacSimSystem`）。
 
 `robot.local.yaml` 片段：
 
@@ -119,7 +188,7 @@ ros2 topic pub /ocs2_arm_controller/target_joint_position std_msgs/msg/Float64Mu
   "{data: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}"
 ```
 
-## 6. 导航
+## 5. 导航
 
 ```bash
 ros2 launch robot_common_launch navigation_isaac_gt.launch.py robot:=fiveages_w1
