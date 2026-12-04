@@ -82,6 +82,14 @@
                     </geometry>
                 </collision>
             </xacro:if>
+            <xacro:if value="${collider == 'simple'}">
+                <collision>
+                    <origin xyz="0 -0.0065 0.1635"/>
+                    <geometry>
+                        <cylinder radius="0.07" length="0.327"/>
+                    </geometry>
+                </collision>
+            </xacro:if>
         </link>
 
         <joint name="body_joint1" type="revolute">
@@ -117,6 +125,14 @@
                     </geometry>
                 </collision>
             </xacro:if>
+            <xacro:if value="${collider == 'simple'}">
+                <collision>
+                    <origin xyz="0 0.0509 0.1275"/>
+                    <geometry>
+                        <cylinder radius="0.065" length="0.255"/>
+                    </geometry>
+                </collision>
+            </xacro:if>
         </link>
 
         <joint name="body_joint2" type="revolute">
@@ -149,6 +165,14 @@
                 <collision>
                     <geometry>
                         <mesh filename="file://$(find fiveages_w1_description)/meshes/body/link3.glb"/>
+                    </geometry>
+                </collision>
+            </xacro:if>
+            <xacro:if value="${collider == 'simple'}">
+                <collision>
+                    <origin xyz="0 -0.02475 0.05025"/>
+                    <geometry>
+                        <cylinder radius="0.06" length="0.1005"/>
                     </geometry>
                 </collision>
             </xacro:if>
@@ -276,6 +300,17 @@
             <axis xyz="0 -1 0"/>
             <limit lower="-1.57" upper="1.57" effort="15" velocity="15"/>
             <dynamics damping="0.01" friction="0.1"/>
+        </joint>
+
+        <!-- 头部相机（HEAD_GAZE 用）：位姿由 meshes/body/head2.glb 中 material="camera"
+             的网格算出（GLB 导入时绕 X +90°），镜头窗口中心 xyz=(0.096, 0, 0.102)，
+             朝向 head_link2 的 +X；光学系 z 前 / x 右 / y 下 → rpy=(-PI/2, 0, -PI/2)。
+             内参仍是占位值，实机请替换 headMidpointGaze 的 fx/fy/cx/cy。 -->
+        <link name="head_camera"/>
+        <joint name="head_camera_joint" type="fixed">
+            <origin xyz="0.09595 0 0.1018" rpy="${-PI/2} 0 ${-PI/2}"/>
+            <parent link="head_link2"/>
+            <child link="head_camera"/>
         </joint>
 
         <link name="arm_base"/>
